@@ -1,1 +1,222 @@
-https://claude.ai/artifact/4FbaViSHq6f5VUjfPrE9ix
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مدينة مأرب - 3D P2P</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; overflow: hidden; background: #1a1612; font-family: system-ui, sans-serif; color: #fff; }
+    #hud {
+      position: fixed; top: 12px; right: 12px; left: 12px; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      background: rgba(0,0,0,0.65); padding: 10px 12px; border-radius: 12px; backdrop-filter: blur(6px);
+    }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    input, button {
+      border: 0; border-radius: 8px; padding: 8px 12px; font-size: 14px;
+    }
+    input { width: 140px; background: #2b2b2b; color: #fff; }
+    button { background: #16a34a; color: #fff; font-weight: 700; cursor: pointer; }
+    button.sec { background: #374151; }
+    #status { font-size: 13px; color: #fde68a; }
+    #pad {
+      position: fixed; bottom: 22px; left: 22px; z-index: 10;
+      display: grid; grid-template-columns: repeat(3, 56px); gap: 6px;
+    }
+    .ctrl {
+      width: 56px; height: 56px; border-radius: 14px;
+      background: rgba(0,0,0,0.65); color: #fff; font-size: 20px; border: 1px solid rgba(255,255,255,0.2);
+    }
+    #camBtn {
+      position: fixed; bottom: 22px; right: 22px; z-index: 10;
+      padding: 14px 18px; border-radius: 14px; background: #d97706; color: #fff; font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="row">
+      <input id="roomId" placeholder="اسم الغرفة (مثلاً marib1)" />
+      <button id="hostBtn">إنشاء غرفة</button>
+      <button id="joinBtn" class="sec">دخول</button>
+    </div>
+    <div id="status">جاهز — متصل عبر HTTPS</div>
+  </div>
+
+  <div id="pad">
+    <div></div>
+    <button class="ctrl" data-dir="f">▲</button>
+    <div></div>
+    <button class="ctrl" data-dir="l">◀</button>
+    <button class="ctrl" data-dir="b">▼</button>
+    <button class="ctrl" data-dir="r">▶</button>
+  </div>
+  <button id="camBtn">زاوية الكاميرا</button>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xc8a97e);
+    scene.fog = new THREE.Fog(0xc8a97e, 35, 130);
+
+    const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 250);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xfff4dc, 0x5c4732, 1.1));
+    const dir = new THREE.DirectionalLight(0xffffff, 1.1);
+    dir.position.set(25, 45, 20);
+    scene.add(dir);
+
+    // أرضية وشوارع مأرب
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(220, 220),
+      new THREE.MeshStandardMaterial({ color: 0xb59467, roughness: 0.95 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x33363b, roughness: 0.9 });
+    const road1 = new THREE.Mesh(new THREE.PlaneGeometry(14, 220), roadMat);
+    road1.rotation.x = -Math.PI / 2; road1.position.y = 0.03;
+    scene.add(road1);
+
+    const road2 = new THREE.Mesh(new THREE.PlaneGeometry(220, 14), roadMat);
+    road2.rotation.x = -Math.PI / 2; road2.position.y = 0.03;
+    scene.add(road2);
+
+    // مباني ومحلات
+    const buildingColors = [0xd9c2a3, 0xc7a882, 0xe6d6bc, 0x9e8262];
+    for (let i = 0; i < 28; i++) {
+      const w = 6 + (i % 4) * 3;
+      const d = 6 + ((i + 2) % 3) * 3;
+      const h = 5 + (i % 5) * 3;
+      let x = (i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 11);
+      let z = -70 + i * 5.2;
+      if (Math.abs(x) < 9 && Math.abs(z) < 9) x += 22;
+      const b = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: buildingColors[i % buildingColors.length], roughness: 0.85 })
+      );
+      b.position.set(x, h / 2, z);
+      scene.add(b);
+    }
+
+    // مركبة اللاعب (شاص / هايلوكس مبسط)
+    function makeTruck(colorHex) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.1, 4.4), new THREE.MeshStandardMaterial({ color: colorHex, metalness: 0.35, roughness: 0.45 }));
+      body.position.y = 1.0;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.0, 1.8), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+      cabin.position.set(0, 1.9, 0.7);
+      g.add(body, cabin);
+      return g;
+    }
+
+    const me = makeTruck(0xd97706);
+    scene.add(me);
+
+    const remoteTrucks = new Map();
+    const input = { f: false, b: false, l: false, r: false };
+    let speed = 0, camMode = 0;
+
+    document.querySelectorAll('.ctrl').forEach(btn => {
+      const dirKey = btn.dataset.dir;
+      const setVal = v => e => { e.preventDefault(); input[dirKey] = v; };
+      btn.addEventListener('pointerdown', setVal(true));
+      btn.addEventListener('pointerup', setVal(false));
+      btn.addEventListener('pointerleave', setVal(false));
+      btn.addEventListener('pointercancel', setVal(false));
+    });
+
+    document.getElementById('camBtn').onclick = () => { camMode = (camMode + 1) % 2; };
+
+    // P2P عبر PeerJS
+    let peer = null, conns = [];
+    const statusEl = document.getElementById('status');
+    const myId = 'marib-' + Math.random().toString(36).slice(2, 7);
+
+    function attachConn(conn) {
+      conns.push(conn);
+      conn.on('open', () => { statusEl.textContent = 'متصل بلاعبين (P2P)'; });
+      conn.on('data', data => {
+        if (!data || data.type !== 'pos') return;
+        let other = remoteTrucks.get(data.id);
+        if (!other) {
+          other = makeTruck(0x16a34a);
+          scene.add(other);
+          remoteTrucks.set(data.id, other);
+        }
+        other.position.set(data.x, 0, data.z);
+        other.rotation.y = data.ry;
+      });
+    }
+
+    function initPeer(id) {
+      if (peer) peer.destroy();
+      peer = new Peer(id, { debug: 0 });
+      peer.on('open', openId => { statusEl.textContent = 'الغرفة جاهزة: ' + openId; });
+      peer.on('connection', attachConn);
+      peer.on('error', err => { statusEl.textContent = 'تنبيه اتصال: ' + err.type; });
+    }
+
+    document.getElementById('hostBtn').onclick = () => {
+      const room = (document.getElementById('roomId').value.trim() || 'marib-room-1');
+      initPeer(room);
+    };
+
+    document.getElementById('joinBtn').onclick = () => {
+      const room = (document.getElementById('roomId').value.trim() || 'marib-room-1');
+      initPeer(myId);
+      peer.on('open', () => {
+        const conn = peer.connect(room, { reliable: true });
+        attachConn(conn);
+      });
+    };
+
+    setInterval(() => {
+      if (!conns.length) return;
+      const payload = { type: 'pos', id: myId, x: me.position.x, z: me.position.z, ry: me.rotation.y };
+      conns.forEach(c => { if (c.open) c.send(payload); });
+    }, 60);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const accel = (input.f ? 1 : 0) - (input.b ? 1 : 0);
+      speed += accel * 0.035;
+      speed *= 0.94;
+      const steer = (input.l ? 1 : 0) - (input.r ? 1 : 0);
+      if (Math.abs(speed) > 0.01) {
+        me.rotation.y += steer * 0.035 * Math.sign(speed);
+      }
+      me.position.x += Math.sin(me.rotation.y) * speed;
+      me.position.z += Math.cos(me.rotation.y) * speed;
+
+      if (camMode === 0) {
+        const target = new THREE.Vector3(
+          me.position.x - Math.sin(me.rotation.y) * 9,
+          5.2,
+          me.position.z - Math.cos(me.rotation.y) * 9
+        );
+        camera.position.lerp(target, 0.12);
+        camera.lookAt(me.position.x, 1.5, me.position.z);
+      } else {
+        camera.position.set(me.position.x + Math.sin(me.rotation.y) * 0.2, 2.2, me.position.z + Math.cos(me.rotation.y) * 0.2);
+        camera.lookAt(me.position.x + Math.sin(me.rotation.y) * 12, 1.7, me.position.z + Math.cos(me.rotation.y) * 12);
+      }
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
